@@ -1,0 +1,13 @@
+# VISTA runtime configuration
+# ---------------------------------------------
+# 1. Copy this file to `VistaConfig.txt` in the same folder.
+# 2. Paste your Groq API key on the GROQ_API_KEY line below.
+# 3. VistaConfig.txt is gitignored — it will NOT be committed.
+#
+# Get a free Groq key at https://console.groq.com/keys
+
+GROQ_API_KEY=
+
+# Optional overrides
+GROQ_MODEL=llama-3.1-8b-instant
+# SYSTEM_PROMPT=You are Vista, a friendly AR avatar assistant...
