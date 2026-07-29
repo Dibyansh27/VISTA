@@ -17,8 +17,8 @@ public class AvatarModeManager : MonoBehaviour
     public ChatbotManager chatbotManager;
 
     [Header("UI Panels")]
-    public GameObject chatUI;     // InputField + Send Button UI Panel
-    public GameObject micButton;  // Mic button for voice input
+    public GameObject chatUI;
+    public GameObject micButton;
 
     [Header("Mode Buttons")]
     public Button optionsButton;
@@ -27,79 +27,50 @@ public class AvatarModeManager : MonoBehaviour
 
     void Start()
     {
-        // Set button listeners
-        if (optionsButton != null)
-            optionsButton.onClick.AddListener(OnOptionsButtonClicked);
-
+        if (optionsButton != null) optionsButton.onClick.AddListener(OnOptionsButtonClicked);
         if (voiceModeButton != null)
-            voiceModeButton.onClick.AddListener(OnVoiceModeSelected);
-
+        {
+            voiceModeButton.onClick.AddListener(() => { SetMode(AvatarMode.VoiceChat); HideModeButtons(); });
+            voiceModeButton.gameObject.SetActive(false);
+        }
         if (chatModeButton != null)
-            chatModeButton.onClick.AddListener(OnChatModeSelected);
-
-        // Hide mode buttons at start
-        voiceModeButton.gameObject.SetActive(false);
-        chatModeButton.gameObject.SetActive(false);
+        {
+            chatModeButton.onClick.AddListener(() => { SetMode(AvatarMode.ChatOnly); HideModeButtons(); });
+            chatModeButton.gameObject.SetActive(false);
+        }
 
         ApplyModeSettings();
     }
 
     private void OnOptionsButtonClicked()
     {
-        // Toggle visibility of the mode buttons
-        bool isVisible = voiceModeButton.gameObject.activeSelf;
-        voiceModeButton.gameObject.SetActive(!isVisible);
-        chatModeButton.gameObject.SetActive(!isVisible);
+        bool anyVisible = (voiceModeButton != null && voiceModeButton.gameObject.activeSelf)
+                          || (chatModeButton != null && chatModeButton.gameObject.activeSelf);
+        SetModeButtonsVisible(!anyVisible);
     }
 
-    private void OnVoiceModeSelected()
+    private void SetModeButtonsVisible(bool visible)
     {
-        SetMode(AvatarMode.VoiceChat);
-        HideModeButtons();
+        if (voiceModeButton != null) voiceModeButton.gameObject.SetActive(visible);
+        if (chatModeButton != null) chatModeButton.gameObject.SetActive(visible);
     }
 
-    private void OnChatModeSelected()
-    {
-        SetMode(AvatarMode.ChatOnly);
-        HideModeButtons();
-    }
-
-    private void HideModeButtons()
-    {
-        voiceModeButton.gameObject.SetActive(false);
-        chatModeButton.gameObject.SetActive(false);
-    }
+    private void HideModeButtons() => SetModeButtonsVisible(false);
 
     public void SetMode(AvatarMode mode)
     {
         currentMode = mode;
         ApplyModeSettings();
-        Debug.Log("Switched to: " + currentMode);
     }
 
     private void ApplyModeSettings()
     {
-        if (currentMode == AvatarMode.ChatOnly)
-        {
-            chatUI.SetActive(true);
-            micButton.SetActive(false);
-
-            if (voiceManager != null) voiceManager.enabled = false;
-        }
-        else if (currentMode == AvatarMode.VoiceChat)
-        {
-            chatUI.SetActive(false);
-            micButton.SetActive(true);
-
-            if (voiceManager != null) voiceManager.enabled = true;
-        }
+        bool voice = currentMode == AvatarMode.VoiceChat;
+        if (chatUI != null) chatUI.SetActive(!voice);
+        if (micButton != null) micButton.SetActive(voice);
+        if (voiceManager != null) voiceManager.enabled = voice;
     }
 
-    public void ToggleMode()
-    {
-        if (currentMode == AvatarMode.ChatOnly)
-            SetMode(AvatarMode.VoiceChat);
-        else
-            SetMode(AvatarMode.ChatOnly);
-    }
+    public void ToggleMode() =>
+        SetMode(currentMode == AvatarMode.ChatOnly ? AvatarMode.VoiceChat : AvatarMode.ChatOnly);
 }

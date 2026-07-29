@@ -1,74 +1,62 @@
-﻿using UnityEngine;
+using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 public class DraggableAvatar : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
 {
     public GameObject avatarPrefab;
-    public float scaleFactor = 0.5f; // Scale during drag
+    [Tooltip("Scale multiplier applied while dragging.")]
+    public float scaleFactor = 0.5f;
 
-    private Vector3 originalPosition;
-    private Transform originalParent;
-    private CanvasGroup canvasGroup;
-    private DropPanelManager panelManager;
+    private Vector3 _originalPosition;
+    private Vector3 _originalScale;
+    private CanvasGroup _canvasGroup;
+    private DropPanelManager _panelManager;
 
     void Start()
     {
-        originalPosition = transform.position;
-        originalParent = transform.parent;
+        _originalPosition = transform.position;
+        _originalScale = transform.localScale;
 
-        panelManager = FindObjectOfType<DropPanelManager>();
+        _panelManager = FindObjectOfType<DropPanelManager>();
 
-        // Add CanvasGroup if missing
-        canvasGroup = GetComponent<CanvasGroup>();
-        if (canvasGroup == null)
-            canvasGroup = gameObject.AddComponent<CanvasGroup>();
+        _canvasGroup = GetComponent<CanvasGroup>() ?? gameObject.AddComponent<CanvasGroup>();
 
-        // 🛠 Disable raycastTarget on any child Image to let parent handle drag
-        Image[] childImages = GetComponentsInChildren<Image>();
-        foreach (Image img in childImages)
-        {
-            if (img.gameObject != this.gameObject) // Only affect children, not self
-            {
-                img.raycastTarget = false;
-            }
-        }
+        // Let the parent handle drag by disabling child raycast targets.
+        foreach (Image img in GetComponentsInChildren<Image>())
+            if (img.gameObject != gameObject) img.raycastTarget = false;
     }
 
     public void OnBeginDrag(PointerEventData eventData)
     {
-        panelManager?.ShowDropPanel();
+        // Re-capture in case the panel is toggled and layout has shifted the icon.
+        _originalPosition = transform.position;
+        _originalScale = transform.localScale;
 
-        // Reduce size while dragging
-        transform.localScale = new Vector3(scaleFactor, scaleFactor, scaleFactor);
-
-        // Make transparent to raycasts while dragging
-        canvasGroup.blocksRaycasts = false;
-        canvasGroup.alpha = 0.8f;
+        _panelManager?.ShowDropPanel();
+        transform.localScale = _originalScale * scaleFactor;
+        _canvasGroup.blocksRaycasts = false;
+        _canvasGroup.alpha = 0.8f;
     }
 
     public void OnDrag(PointerEventData eventData)
     {
-        RectTransformUtility.ScreenPointToWorldPointInRectangle(
-            transform.parent as RectTransform,
-            eventData.position,
-            eventData.pressEventCamera,
-            out var globalMousePos
-        );
-
-        transform.position = globalMousePos;
+        if (RectTransformUtility.ScreenPointToWorldPointInRectangle(
+                transform.parent as RectTransform,
+                eventData.position,
+                eventData.pressEventCamera,
+                out Vector3 world))
+        {
+            transform.position = world;
+        }
     }
 
     public void OnEndDrag(PointerEventData eventData)
     {
-        panelManager?.HideDropPanel();
-
-        // Reset transform
-        transform.position = originalPosition;
-        transform.localScale = Vector3.one;
-
-        // Re-enable raycasts
-        canvasGroup.blocksRaycasts = true;
-        canvasGroup.alpha = 1f;
+        _panelManager?.HideDropPanel();
+        transform.position = _originalPosition;
+        transform.localScale = _originalScale;
+        _canvasGroup.blocksRaycasts = true;
+        _canvasGroup.alpha = 1f;
     }
 }

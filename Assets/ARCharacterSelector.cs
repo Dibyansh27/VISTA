@@ -1,37 +1,42 @@
-﻿using UnityEngine;
-using UnityEngine.UI;
+using UnityEngine;
 
 public class ARCharacterSelector : MonoBehaviour
 {
-    public GameObject[] characterPrefabs; // Assign in Inspector
-    public GameObject characterSelectionPanel; // Assign in Inspector
-
-    public PlaneAvatarSpawner spawner; // Drag your PlaneAvatarSpawner here
+    public GameObject[] characterPrefabs;
+    public GameObject characterSelectionPanel;
+    public PlaneAvatarSpawner spawner;
 
     public void ShowCharacterSelection()
     {
-        if (characterSelectionPanel != null)
-            characterSelectionPanel.SetActive(true);
+        if (characterSelectionPanel != null) characterSelectionPanel.SetActive(true);
     }
 
     public void HideCharacterSelection()
     {
-        if (characterSelectionPanel != null)
-            characterSelectionPanel.SetActive(false);
+        if (characterSelectionPanel != null) characterSelectionPanel.SetActive(false);
     }
 
     public void SelectCharacter(int index)
     {
-        if (index >= 0 && index < characterPrefabs.Length)
+        if (characterPrefabs == null || index < 0 || index >= characterPrefabs.Length)
         {
-            GameObject selectedPrefab = characterPrefabs[index];
-            spawner.ReplaceAvatar(selectedPrefab);
-            HideCharacterSelection();
-            Debug.Log($"🎭 Character {index} selected and spawned.");
+            Debug.LogWarning($"[CharacterSelector] Invalid index {index}");
+            return;
         }
-        else
+        if (spawner == null)
         {
-            Debug.LogWarning("❌ Invalid character index selected.");
+            Debug.LogError("[CharacterSelector] PlaneAvatarSpawner reference missing.");
+            return;
         }
+
+        GameObject prefab = characterPrefabs[index];
+        if (prefab == null)
+        {
+            Debug.LogWarning($"[CharacterSelector] Prefab at index {index} is null.");
+            return;
+        }
+
+        spawner.ReplaceAvatar(prefab);
+        HideCharacterSelection();
     }
 }
