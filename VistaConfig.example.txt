@@ -1,0 +1,6 @@
+# Optional for Unity Editor only. Copy to UserSettings/VistaConfig.txt.
+# Never place a private key in Assets or a distributed app.
+# Create a personal key at https://console.groq.com/keys
+GROQ_API_KEY=
+GROQ_MODEL=openai/gpt-oss-20b
+# SYSTEM_PROMPT=You are Vista. Reply briefly in plain spoken English.

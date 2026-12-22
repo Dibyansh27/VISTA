@@ -1,142 +1,139 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.UI;
-using TMPro;
 using TextSpeech;
+#if UNITY_ANDROID && !UNITY_EDITOR
+using UnityEngine.Android;
+#endif
 
 public class VoiceManager : MonoBehaviour
 {
-    public Button recordButton;
-    public TextMeshProUGUI resultText;
-
-    [Header("TTS Settings")]
-    [Range(0.5f, 2f)] public float ttsPitch = 1f;
-    [Range(0.5f, 2f)] public float ttsRate = 1f;
-    public string ttsLanguage = "en-US";
-
-    [Header("Linked Components")]
     public ChatbotManager chatbotManager;
-    public AvatarAnimationController avatarAnimator;
+    public bool Available { get; private set; }
+    public bool Speaking { get; private set; }
+    public bool Listening { get; private set; }
+    public bool ReadAloud { get; set; } = true;
+    public event Action<string> Status;
+    readonly Queue<string> _queue = new();
+    SpeechToText _input;
+    TextToSpeech _output;
+    float _deadline;
 
-    [Header("Voice Controls")]
-    public Button stopVoiceButton;
-    public GameObject listeningIndicator;
-
-    private bool _isRecording;
-    private bool _isSpeaking;
-    private readonly Queue<string> _speakQueue = new();
-
-    void Start()
+    void Awake()
     {
-        if (SpeechToText.Instance != null)
+#if UNITY_ANDROID && !UNITY_EDITOR
+        try
         {
-            SpeechToText.Instance.onResultCallback = OnFinalResult;
-            SpeechToText.Instance.onPartialResultsCallback = OnPartialResult;
-            SpeechToText.Instance.Setting(ttsLanguage);
+            _input = SpeechToText.Instance;
+            _input.isShowPopupAndroid = false;
+            _input.onResultCallback = OnResult;
+            _input.onPartialResultsCallback = text => { if (Listening) Status?.Invoke(text); };
+            _input.onErrorCallback = message => { if (Listening) EndListening(message); };
+            _input.Setting("en-US");
+            _output = TextToSpeech.Instance;
+            _output.onDoneCallback = Next;
+            _output.onErrorCallback = SpeechError;
+            _output.Setting("en-US", 1f, 1f);
+            Available = true;
         }
-        else Debug.LogError("[VoiceManager] SpeechToText.Instance is null");
-
-        if (TextToSpeech.Instance != null)
-        {
-            TextToSpeech.Instance.Setting(ttsLanguage, ttsPitch, ttsRate);
-            TextToSpeech.Instance.onStartCallBack = OnSpeechStart;
-            TextToSpeech.Instance.onDoneCallback = OnSpeechDone;
-        }
-        else Debug.LogError("[VoiceManager] TextToSpeech.Instance is null");
-
-        if (recordButton != null) recordButton.onClick.AddListener(ToggleRecording);
-        if (stopVoiceButton != null)
-        {
-            stopVoiceButton.onClick.AddListener(StopVoice);
-            stopVoiceButton.gameObject.SetActive(false);
-        }
-        if (listeningIndicator != null) listeningIndicator.SetActive(false);
+        catch (AndroidJavaException) { Debug.LogWarning("Android speech services unavailable. Use text chat."); }
+#endif
     }
 
     public void ToggleRecording()
     {
-        if (SpeechToText.Instance == null) return;
-
-        // Interrupt any playback so the user can talk without avatar talking over them.
-        if (_isSpeaking) StopVoice();
-
-        if (_isRecording) SpeechToText.Instance.StopRecording();
-        else SpeechToText.Instance.StartRecording();
-
-        _isRecording = !_isRecording;
-        if (listeningIndicator != null) listeningIndicator.SetActive(_isRecording);
-    }
-
-    private void OnFinalResult(string result)
-    {
-        if (listeningIndicator != null) listeningIndicator.SetActive(false);
-        _isRecording = false;
-        if (resultText != null) resultText.text = result;
-        if (string.IsNullOrWhiteSpace(result)) return;
-        // Route to chat — animation firing happens inside SendMessageToChatbot.
-        chatbotManager?.SendMessageToChatbot(result);
-    }
-
-    private void OnPartialResult(string result)
-    {
-        if (resultText != null && !string.IsNullOrEmpty(result)) resultText.text = result;
-    }
-
-    // ---------- TTS ----------
-
-    /// Full-utterance speak — clears queue, speaks now.
-    public void Speak(string message)
-    {
-        if (string.IsNullOrWhiteSpace(message) || TextToSpeech.Instance == null) return;
-        _speakQueue.Clear();
-        _speakQueue.Enqueue(message);
-        if (!_isSpeaking) DequeueAndSpeak();
-    }
-
-    /// Streaming path — queue a fragment; plays after any currently-speaking chunk finishes.
-    public void SpeakChunk(string chunk)
-    {
-        if (string.IsNullOrWhiteSpace(chunk) || TextToSpeech.Instance == null) return;
-        _speakQueue.Enqueue(chunk.Trim());
-        if (!_isSpeaking) DequeueAndSpeak();
-    }
-
-    private void DequeueAndSpeak()
-    {
-        if (_speakQueue.Count == 0)
+#if UNITY_ANDROID && !UNITY_EDITOR
+        if (!Available) return;
+        if (Listening) { StopVoice(); return; }
+        chatbotManager.Cancel();
+        if (!Permission.HasUserAuthorizedPermission(Permission.Microphone))
         {
-            _isSpeaking = false;
-            avatarAnimator?.StopTalkingAnimation();
-            if (stopVoiceButton != null) stopVoiceButton.gameObject.SetActive(false);
+            var callbacks = new PermissionCallbacks();
+            callbacks.PermissionGranted += _ => { if (this && isActiveAndEnabled) BeginListening(); };
+            callbacks.PermissionDenied += _ => Status?.Invoke("Allow microphone access in Android settings, or use text.");
+            Permission.RequestUserPermission(Permission.Microphone, callbacks);
             return;
         }
-
-        string next = _speakQueue.Dequeue();
-        _isSpeaking = true;
-        avatarAnimator?.StartTalkingAnimation();
-        if (stopVoiceButton != null) stopVoiceButton.gameObject.SetActive(true);
-        TextToSpeech.Instance.StartSpeak(next);
+        BeginListening();
+#endif
     }
 
-    private void OnSpeechStart()
+    void BeginListening()
     {
-        _isSpeaking = true;
-        avatarAnimator?.StartTalkingAnimation();
-        if (stopVoiceButton != null) stopVoiceButton.gameObject.SetActive(true);
+        Listening = true;
+        _deadline = Time.realtimeSinceStartup + 20;
+        Status?.Invoke("Listening...");
+        try { _input.StartRecording(); }
+        catch (AndroidJavaException) { EndListening("Voice input unavailable. Type a message instead."); }
     }
 
-    private void OnSpeechDone()
+    void EndListening(string message)
     {
-        // Native callback fires when current chunk ends — feed the next.
-        DequeueAndSpeak();
+        Listening = false;
+        Status?.Invoke(message);
+    }
+
+    void OnResult(string result)
+    {
+        if (!Listening) return;
+        EndListening("");
+        if (!string.IsNullOrWhiteSpace(result)) chatbotManager.SendMessageToChatbot(result);
+    }
+
+    public void SpeakChunk(string text)
+    {
+        if (!Available || !ReadAloud || Listening || string.IsNullOrWhiteSpace(text)) return;
+        _queue.Enqueue(text);
+        if (!Speaking) Next();
+    }
+
+    void Next()
+    {
+        if (_queue.Count == 0) { SetSpeaking(false); return; }
+        string text = _queue.Dequeue();
+        SetSpeaking(true);
+        _deadline = Time.realtimeSinceStartup + Mathf.Max(10f, text.Length * 0.15f + 3f);
+        try { _output.StartSpeak(text); }
+        catch (AndroidJavaException) { SpeechError(); }
+    }
+
+    void SetSpeaking(bool value)
+    {
+        Speaking = value;
+        var avatar = chatbotManager.spawner.Avatar;
+        if (avatar == null) return;
+        if (value) avatar.StartTalkingAnimation();
+        else avatar.StopTalkingAnimation();
+    }
+
+    void SpeechError()
+    {
+        _queue.Clear();
+        SetSpeaking(false);
+        Status?.Invoke("Audio unavailable. Check Android text-to-speech settings.");
+    }
+
+    void Update()
+    {
+        if ((Listening || Speaking) && Time.realtimeSinceStartup > _deadline)
+        {
+            StopVoice();
+            Status?.Invoke("Speech timed out. Try again or use text.");
+        }
     }
 
     public void StopVoice()
     {
-        _speakQueue.Clear();
-        _isSpeaking = false;
-        if (TextToSpeech.Instance != null) TextToSpeech.Instance.StopSpeak();
-        avatarAnimator?.StopTalkingAnimation();
-        if (stopVoiceButton != null) stopVoiceButton.gameObject.SetActive(false);
+        _queue.Clear();
+        try
+        {
+            if (Speaking && _output != null) _output.StopSpeak();
+            if (Listening && _input != null) _input.StopRecording();
+        }
+        catch (AndroidJavaException) { Debug.LogWarning("Could not stop the Android speech service."); }
+        if (Listening) EndListening("");
+        if (Speaking) SetSpeaking(false);
     }
+
+    void OnDisable() => StopVoice();
 }

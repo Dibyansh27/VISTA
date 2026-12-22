@@ -1,0 +1,7 @@
+<linker>
+  <!-- These callback methods are invoked by name from the Android speech bridge. -->
+  <assembly fullname="Assembly-CSharp">
+    <type fullname="TextSpeech.SpeechToText" preserve="all"/>
+    <type fullname="TextSpeech.TextToSpeech" preserve="all"/>
+  </assembly>
+</linker>

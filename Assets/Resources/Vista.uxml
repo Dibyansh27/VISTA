@@ -1,0 +1,53 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement name="safe" picking-mode="Ignore">
+        <ui:VisualElement name="top" class="row" picking-mode="Ignore">
+            <ui:VisualElement class="brand row">
+                <ui:VisualElement name="dot" />
+                <ui:Label text="VISTA" name="wordmark"/>
+            </ui:VisualElement>
+            <ui:VisualElement class="spacer" picking-mode="Ignore"/>
+            <ui:Button name="studio" text="Studio"/>
+            <ui:Button name="next" text="Switch avatar"/>
+            <ui:Button name="settings" text="Settings"/>
+        </ui:VisualElement>
+        <ui:VisualElement class="spacer" picking-mode="Ignore"/>
+        <ui:VisualElement name="dock" picking-mode="Ignore">
+            <ui:Label name="guide"/>
+            <ui:VisualElement name="card">
+                <ui:VisualElement class="row">
+                    <ui:Label name="prompt" text="VISTA   /   STUDIO"/>
+                    <ui:Button name="close" text="Hide"/>
+                </ui:VisualElement>
+                <ui:ScrollView name="scroll" mode="Vertical">
+                    <ui:Label name="reply"/>
+                </ui:ScrollView>
+            </ui:VisualElement>
+            <ui:VisualElement class="row" name="actions">
+                <ui:Button class="action" text="Wave" name="wave"/>
+                <ui:Button class="action" text="Dance" name="dance"/>
+                <ui:Button class="action" text="Jump" name="jump"/>
+                <ui:Button class="action" text="Reply" name="show"/>
+            </ui:VisualElement>
+            <ui:VisualElement name="composer" class="row">
+                <ui:TextField name="input" max-length="1200"/>
+                <ui:Button name="mic" text="Mic"/>
+                <ui:Button name="send" class="primary" text="Send"/>
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+    <ui:VisualElement name="overlay">
+        <ui:VisualElement name="sheet">
+            <ui:Label text="Settings" name="title"/>
+            <ui:Label name="keyInfo"/>
+            <ui:TextField name="key" password="true" max-length="256"/>
+            <ui:VisualElement class="row">
+                <ui:Button name="use" class="primary" text="Use key"/>
+                <ui:Button name="forget" text="Forget key"/>
+            </ui:VisualElement>
+            <ui:Label name="help" text="Chat sends text and recent turns to Groq. Your key stays in memory for this session. Camera images stay on your device."/>
+            <ui:Button name="voice" text="Spoken answers   /   On"/>
+            <ui:Button name="clear" text="Clear conversation"/>
+            <ui:Button name="done" class="primary" text="Done"/>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

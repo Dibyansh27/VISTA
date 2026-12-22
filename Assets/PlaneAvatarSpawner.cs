@@ -1,259 +1,228 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.EnhancedTouch;
 using UnityEngine.XR.ARFoundation;
 using UnityEngine.XR.ARSubsystems;
-using UnityEngine.UI;
-using TMPro;
+using FingerTouch = UnityEngine.InputSystem.EnhancedTouch.Touch;
+using Phase = UnityEngine.InputSystem.TouchPhase;
 
+[DefaultExecutionOrder(-500)]
 public class PlaneAvatarSpawner : MonoBehaviour
 {
     public GameObject defaultAvatarPrefab;
     public ARRaycastManager raycastManager;
-    public GameObject responsePanel;
-
-    public Button toggleUIButton;
-    public TextMeshProUGUI toggleButtonText;
-
-    [Header("Spawn behaviour")]
+    public ChatbotManager chat;
     public float spawnScale = 0.5f;
-    public float minScale = 0.1f;
-    public float maxScale = 3f;
-    [Tooltip("Higher = snappier drag, lower = smoother.")]
-    [Range(1f, 40f)] public float moveSmoothing = 18f;
-    [Tooltip("Face the camera automatically when the avatar isn't being rotated manually.")]
-    public bool autoFaceCamera = true;
+    public bool Switching => _loading != null;
+    public bool Studio { get; private set; }
+    public AvatarAnimationController Avatar { get; private set; }
+    public bool Moving { get; private set; }
+    public System.Func<Vector2, bool> OverUI;
+    public event System.Action EnteredStudio;
+    public event System.Action ToggleReply;
+    public event System.Action HideReply;
 
-    private GameObject _currentAvatarPrefab;
-    private GameObject _spawnedAvatar;
-    private Transform _avatarTransform;
-    private bool _avatarSpawned;
-    private bool _moveMode;
-    private bool _userRotating;
-    private Vector3 _targetPosition;
+    Camera _camera;
+    ARSession _session;
+    readonly GameObject[] _characters = new GameObject[3];
+    static readonly string[] CharacterPaths = { null, "Characters/character (4)", "Characters/Uncle Jon" };
+    Coroutine _loading;
+    GameObject _selected;
+    int _index;
+    readonly List<ARRaycastHit> _hits = new();
+    Vector3 _target;
+    float _yaw, _angle, _distance, _scale, _startYaw;
+    bool _blocked, _multiTouch;
+    Material _backdrop;
+    int _width, _height;
+    public string Guidance => Studio ? "" : Avatar == null
+        ? "Slowly scan a flat surface, or tap Studio."
+        : Moving ? "Drag to move. Double-tap to lock." : "";
 
-    private float _initialDistance;
-    private Vector3 _initialScale;
-    private float _initialRotationAngle;
-    private Quaternion _initialAvatarRotation;
-
-    private float _lastTapTime;
-    private const float DoubleTapThreshold = 0.3f;
-
-    private readonly List<ARRaycastHit> _hits = new();
-    private Camera _cam;
-    private VoiceManager _cachedVoiceManager;
-    private ChatbotManager _cachedChatbotManager;
-
-    void Start()
+    void Awake()
     {
-        _currentAvatarPrefab = defaultAvatarPrefab;
-        _cam = Camera.main;
-        _cachedVoiceManager = FindObjectOfType<VoiceManager>();
-        _cachedChatbotManager = FindObjectOfType<ChatbotManager>();
+        _camera = GetComponentInChildren<Camera>();
+        _session = FindAnyObjectByType<ARSession>(FindObjectsInactive.Include);
+        _selected = defaultAvatarPrefab;
+        _characters[0] = defaultAvatarPrefab;
+#if UNITY_EDITOR || !UNITY_ANDROID
+        OpenStudio();
+#else
+        _session.gameObject.SetActive(true);
+        GetComponentInChildren<ARCameraManager>().enabled = true;
+        GetComponentInChildren<ARCameraBackground>().enabled = true;
+        GetComponent<ARPlaneManager>().enabled = true;
+        raycastManager.enabled = true;
+#endif
+    }
+
+    void OnEnable() => EnhancedTouchSupport.Enable();
+    void OnDisable() => EnhancedTouchSupport.Disable();
+
+    public void OpenStudio()
+    {
+        if (Studio) return;
+        Studio = true;
+        if (_session) _session.gameObject.SetActive(false);
+        foreach (var component in GetComponentsInChildren<MonoBehaviour>(true))
+        {
+            if (component is ARCameraBackground || component is ARCameraManager ||
+                component is ARPlaneManager || component is ARRaycastManager ||
+                component is UnityEngine.InputSystem.XR.TrackedPoseDriver ||
+                component is Unity.XR.CoreUtils.XROrigin)
+                component.enabled = false;
+        }
+        foreach (var plane in FindObjectsByType<ARPlane>(FindObjectsSortMode.None))
+            plane.gameObject.SetActive(false);
+        _camera.orthographic = true;
+        _camera.clearFlags = CameraClearFlags.SolidColor;
+        _camera.backgroundColor = new Color32(14, 24, 43, 255);
+        _camera.nearClipPlane = 0.05f;
+        _camera.farClipPlane = 60f;
+        _camera.transform.SetPositionAndRotation(new Vector3(0, 0.35f, -4), Quaternion.identity);
+        _camera.orthographicSize = 0.96f;
+        var light = FindAnyObjectByType<Light>();
+        if (light) light.transform.rotation = Quaternion.Euler(32, -28, 0);
+        RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+        RenderSettings.ambientLight = new Color(0.75f, 0.79f, 0.87f);
+        var backdrop = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        backdrop.name = "Studio backdrop";
+        Destroy(backdrop.GetComponent<Collider>());
+        backdrop.transform.position = new Vector3(0, 0, 2);
+        backdrop.transform.localScale = Vector3.one * 20;
+        _backdrop = new Material(Resources.Load<Shader>("Studio"));
+        backdrop.GetComponent<Renderer>().sharedMaterial = _backdrop;
+        Moving = false;
+        _yaw = 0;
+        Spawn(Vector3.zero, spawnScale);
+        EnteredStudio?.Invoke();
+    }
+
+    void OnDestroy()
+    {
+        if (_backdrop) Destroy(_backdrop);
+    }
+
+    public void NextCharacter()
+    {
+        if (_loading != null) return;
+        _index = (_index + 1) % _characters.Length;
+        if (_characters[_index]) ReplaceAvatar(_characters[_index]);
+        else _loading = StartCoroutine(LoadCharacter());
+    }
+
+    System.Collections.IEnumerator LoadCharacter()
+    {
+        var request = Resources.LoadAsync<GameObject>(CharacterPaths[_index]);
+        yield return request;
+        _characters[_index] = request.asset as GameObject;
+        ReplaceAvatar(_characters[_index]);
+        _loading = null;
+    }
+
+    public void ReplaceAvatar(GameObject prefab)
+    {
+        if (!prefab) return;
+        _selected = prefab;
+        if (Avatar) Spawn(_target, Avatar.transform.localScale.x);
+    }
+
+    void Spawn(Vector3 position, float scale)
+    {
+        if (Avatar) Destroy(Avatar.gameObject);
+        _target = position;
+        var instance = Instantiate(_selected, position, Facing(position));
+        instance.transform.localScale = Vector3.one * scale;
+        Avatar = instance.GetComponent<AvatarAnimationController>();
+        Avatar.avatarAnimator.applyRootMotion = false;
+        if (chat.voiceManager.Speaking) Avatar.StartTalkingAnimation();
+    }
+
+    Quaternion Facing(Vector3 position)
+    {
+        Vector3 direction = _camera.transform.position - position;
+        direction.y = 0;
+        return Quaternion.Euler(0, _yaw, 0) * Quaternion.LookRotation(
+            direction.sqrMagnitude > 0.0001f ? direction : Vector3.back);
     }
 
     void Update()
     {
-        if (_cam == null) _cam = Camera.main;
-
-        if (!_avatarSpawned) { TrySpawnAvatar(); }
-        else
+        if (Studio)
         {
-            HandleTouchInput();
-            HandleThreeFingerTap();
-            SmoothFollowTarget();
-            if (autoFaceCamera && !_userRotating && !_moveMode) FaceCamera();
-        }
-        UpdateUIButtonState();
-    }
-
-    void TrySpawnAvatar()
-    {
-        if (raycastManager == null) return;
-        Vector2 screenCenter = new(Screen.width * 0.5f, Screen.height * 0.5f);
-        if (!raycastManager.Raycast(screenCenter, _hits, TrackableType.PlaneWithinPolygon)) return;
-
-        Pose hitPose = _hits[0].pose;
-        _spawnedAvatar = Instantiate(_currentAvatarPrefab, hitPose.position, Quaternion.identity);
-        _avatarTransform = _spawnedAvatar.transform;
-        _avatarTransform.localScale = Vector3.one * spawnScale;
-        _targetPosition = hitPose.position;
-        _avatarSpawned = true;
-        SetupAvatar(_spawnedAvatar);
-    }
-
-    void SetupAvatar(GameObject avatar)
-    {
-        var animController = avatar.GetComponentInChildren<AvatarAnimationController>();
-        var animator = avatar.GetComponentInChildren<Animator>();
-        if (animController == null || animator == null)
-        {
-            Debug.LogError("[Spawner] Avatar prefab missing Animator or AvatarAnimationController.");
+            if (_width != Screen.width || _height != Screen.height)
+            {
+                _width = Screen.width;
+                _height = Screen.height;
+                _camera.orthographicSize = Mathf.Max(0.96f, 0.39f / _camera.aspect);
+                _camera.transform.position = new Vector3(0, _camera.orthographicSize * 0.24f, -4);
+            }
             return;
         }
-        animController.avatarAnimator = animator;
-
-        if (_cachedVoiceManager != null) _cachedVoiceManager.avatarAnimator = animController;
-
-        if (_cachedChatbotManager != null)
+        if (ARSession.state == ARSessionState.Unsupported)
         {
-            _cachedChatbotManager.avatarAnimator = animController;
-            _cachedChatbotManager.onAIResponseStart -= HandleAIResponseStart;
-            _cachedChatbotManager.onAIResponseStart += HandleAIResponseStart;
+            OpenStudio();
+            return;
         }
-    }
-
-    private void HandleAIResponseStart()
-    {
-        MoveAvatarBesidePanel();
-        if (_spawnedAvatar != null)
+        if (!Avatar)
         {
-            var ctrl = _spawnedAvatar.GetComponentInChildren<AvatarAnimationController>();
-            ctrl?.StartTalkingAnimation();
+            if (ARSession.state == ARSessionState.SessionTracking &&
+                raycastManager.Raycast(new Vector2(Screen.width, Screen.height) * 0.5f, _hits,
+                                       TrackableType.PlaneWithinPolygon))
+                Spawn(_hits[0].pose.position, spawnScale);
+            return;
         }
+        HandleGestures();
+        var t = Avatar.transform;
+        t.position = Vector3.Lerp(t.position, _target, 1f - Mathf.Exp(-18 * Time.deltaTime));
+        t.rotation = Quaternion.Slerp(t.rotation, Facing(t.position), 1f - Mathf.Exp(-14 * Time.deltaTime));
     }
 
-    public void ReplaceAvatar(GameObject newAvatarPrefab)
+    void HandleGestures()
     {
-        _currentAvatarPrefab = newAvatarPrefab;
-        if (_spawnedAvatar != null)
+        var touches = FingerTouch.activeTouches;
+        int count = touches.Count;
+        if (count == 0) { _blocked = _multiTouch = false; _distance = 0; return; }
+        for (int i = 0; i < count; i++)
+            if (touches[i].phase == Phase.Began && OverUI?.Invoke(touches[i].screenPosition) == true)
+                _blocked = true;
+        if (_blocked) return;
+        var first = touches[0];
+        if (count >= 3)
         {
-            Vector3 pos = _avatarTransform.position;
-            Destroy(_spawnedAvatar);
-            _spawnedAvatar = Instantiate(_currentAvatarPrefab, pos, Quaternion.identity);
-            _avatarTransform = _spawnedAvatar.transform;
-            _avatarTransform.localScale = Vector3.one * spawnScale;
-            _targetPosition = pos;
-            SetupAvatar(_spawnedAvatar);
+            _blocked = true;
+            ToggleReply?.Invoke();
+            return;
         }
-        else TrySpawnAvatar();
-    }
-
-    void SmoothFollowTarget()
-    {
-        if (_avatarTransform == null) return;
-        _avatarTransform.position = Vector3.Lerp(_avatarTransform.position, _targetPosition,
-                                                 Time.deltaTime * moveSmoothing);
-    }
-
-    void FaceCamera()
-    {
-        if (_avatarTransform == null || _cam == null) return;
-        Vector3 dir = _cam.transform.position - _avatarTransform.position;
-        dir.y = 0f;
-        if (dir.sqrMagnitude < 0.0001f) return;
-        Quaternion target = Quaternion.LookRotation(dir);
-        _avatarTransform.rotation = Quaternion.Slerp(_avatarTransform.rotation, target, Time.deltaTime * 6f);
-    }
-
-    void HandleTouchInput()
-    {
-        int touchCount = Input.touchCount;
-
-        if (touchCount == 1)
+        if (count == 2)
         {
-            _userRotating = false;
-            Touch touch = Input.GetTouch(0);
-
-            if (touch.phase == TouchPhase.Ended)
+            _multiTouch = true;
+            Moving = false;
+            Vector2 gap = touches[1].screenPosition - first.screenPosition;
+            float angle = Vector2.SignedAngle(Vector2.right, gap);
+            if (_distance <= 0 || first.phase == Phase.Began || touches[1].phase == Phase.Began)
             {
-                if (Time.time - _lastTapTime < DoubleTapThreshold)
-                {
-                    if (IsTouchOnAvatar(touch.position)) _moveMode = !_moveMode;
-                    else _moveMode = false;
-                }
-                _lastTapTime = Time.time;
+                _distance = Mathf.Max(gap.magnitude, 1);
+                _scale = Avatar.transform.localScale.x;
+                _angle = angle;
+                _startYaw = _yaw;
             }
-
-            if (_moveMode && (touch.phase == TouchPhase.Moved || touch.phase == TouchPhase.Stationary)
-                && raycastManager.Raycast(touch.position, _hits, TrackableType.PlaneWithinPolygon))
+            _yaw = _startYaw + Mathf.DeltaAngle(_angle, angle);
+            Avatar.transform.localScale = Vector3.one * Mathf.Clamp(_scale * gap.magnitude / _distance, 0.1f, 3f);
+            return;
+        }
+        if (_multiTouch) return;
+        if (first.phase == Phase.Ended && first.isTap)
+        {
+            if (first.tapCount == 2)
             {
-                _targetPosition = _hits[0].pose.position;
+                Ray ray = _camera.ScreenPointToRay(first.screenPosition);
+                Moving = !Moving && Avatar.GetComponent<Collider>().Raycast(ray, out _, 100f);
             }
+            if (first.tapCount == 3) HideReply?.Invoke();
         }
-        else if (touchCount == 2)
-        {
-            _moveMode = false;
-            _userRotating = true;
-            Touch t0 = Input.GetTouch(0), t1 = Input.GetTouch(1);
-
-            if (t0.phase == TouchPhase.Began || t1.phase == TouchPhase.Began)
-            {
-                _initialDistance = Vector2.Distance(t0.position, t1.position);
-                _initialScale = _avatarTransform.localScale;
-                _initialRotationAngle = Vector2.SignedAngle(t1.position - t0.position, Vector2.right);
-                _initialAvatarRotation = _avatarTransform.rotation;
-            }
-            else if ((t0.phase == TouchPhase.Moved || t1.phase == TouchPhase.Moved) && _initialDistance > 0)
-            {
-                float scaleFactor = Vector2.Distance(t0.position, t1.position) / _initialDistance;
-                Vector3 newScale = _initialScale * scaleFactor;
-                float clamped = Mathf.Clamp(newScale.x, minScale, maxScale);
-                _avatarTransform.localScale = Vector3.one * clamped;
-
-                float currentAngle = Vector2.SignedAngle(t1.position - t0.position, Vector2.right);
-                float delta = currentAngle - _initialRotationAngle;
-                _avatarTransform.rotation = Quaternion.Euler(0, -delta, 0) * _initialAvatarRotation;
-            }
-
-            if (t0.phase == TouchPhase.Ended || t1.phase == TouchPhase.Ended) _userRotating = false;
-        }
-        else
-        {
-            _userRotating = false;
-        }
-    }
-
-    void HandleThreeFingerTap()
-    {
-        if (Input.touchCount != 3) return;
-        Touch t0 = Input.GetTouch(0), t1 = Input.GetTouch(1), t2 = Input.GetTouch(2);
-        if (t0.phase == TouchPhase.Ended && t1.phase == TouchPhase.Ended && t2.phase == TouchPhase.Ended
-            && !IsPointerOverUI(t0) && !IsPointerOverUI(t1) && !IsPointerOverUI(t2))
-        {
-            ToggleUIPanel();
-        }
-    }
-
-    public void ToggleUIPanel()
-    {
-        if (responsePanel == null) return;
-        responsePanel.SetActive(!responsePanel.activeSelf);
-    }
-
-    void UpdateUIButtonState()
-    {
-        if (toggleUIButton != null)
-        {
-            bool show = responsePanel != null && responsePanel.activeSelf;
-            if (toggleUIButton.gameObject.activeSelf != show) toggleUIButton.gameObject.SetActive(show);
-            toggleUIButton.interactable = _avatarSpawned;
-        }
-        if (toggleButtonText != null && responsePanel != null && responsePanel.activeSelf)
-            toggleButtonText.text = "Hide UI";
-    }
-
-    bool IsTouchOnAvatar(Vector2 touchPosition)
-    {
-        if (_cam == null || _spawnedAvatar == null) return false;
-        Ray ray = _cam.ScreenPointToRay(touchPosition);
-        if (!Physics.Raycast(ray, out RaycastHit hit)) return false;
-        return hit.transform == _avatarTransform || hit.transform.IsChildOf(_avatarTransform);
-    }
-
-    static bool IsPointerOverUI(Touch touch)
-    {
-        if (EventSystem.current == null) return false;
-        var eventData = new PointerEventData(EventSystem.current) { position = touch.position };
-        var results = new List<RaycastResult>();
-        EventSystem.current.RaycastAll(eventData, results);
-        return results.Count > 0;
-    }
-
-    public void MoveAvatarBesidePanel()
-    {
-        if (_avatarTransform == null) return;
-        _avatarTransform.localScale = Vector3.one * spawnScale;
+        if (Moving && first.phase == Phase.Moved &&
+            raycastManager.Raycast(first.screenPosition, _hits, TrackableType.PlaneWithinPolygon))
+            _target = _hits[0].pose.position;
     }
 }

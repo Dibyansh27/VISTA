@@ -43,7 +43,7 @@ namespace TextSpeech
 #elif UNITY_IPHONE
         _TAG_SettingSpeech(_language);
 #elif UNITY_ANDROID
-        AndroidJavaClass javaUnityClass = new AndroidJavaClass("com.starseed.speechtotext.Bridge");
+        using var javaUnityClass = new AndroidJavaClass("com.starseed.speechtotext.Bridge");
         javaUnityClass.CallStatic("SettingSpeechToText", _language);
 #endif
         }
@@ -55,12 +55,12 @@ namespace TextSpeech
 #elif UNITY_ANDROID
         if (isShowPopupAndroid)
         {
-            AndroidJavaClass javaUnityClass = new AndroidJavaClass("com.starseed.speechtotext.Bridge");
+            using var javaUnityClass = new AndroidJavaClass("com.starseed.speechtotext.Bridge");
             javaUnityClass.CallStatic("OpenSpeechToText", _message);
         }
         else
         {
-            AndroidJavaClass javaUnityClass = new AndroidJavaClass("com.starseed.speechtotext.Bridge");
+            using var javaUnityClass = new AndroidJavaClass("com.starseed.speechtotext.Bridge");
             javaUnityClass.CallStatic("StartRecording");
         }
 #endif
@@ -73,7 +73,7 @@ namespace TextSpeech
 #elif UNITY_ANDROID
         if (isShowPopupAndroid == false)
         {
-            AndroidJavaClass javaUnityClass = new AndroidJavaClass("com.starseed.speechtotext.Bridge");
+            using var javaUnityClass = new AndroidJavaClass("com.starseed.speechtotext.Bridge");
             javaUnityClass.CallStatic("StopRecording");
         }
 #endif
@@ -195,7 +195,8 @@ namespace TextSpeech
         /** The sound level in the audio stream has changed. */
         public void onRmsChanged(string _value)
         {
-            float _rms = float.Parse(_value);
+            if (!float.TryParse(_value, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out float _rms)) return;
             if (onRmsChangedCallback != null)
                 onRmsChangedCallback(_rms);
         }
@@ -210,7 +211,7 @@ namespace TextSpeech
         /** A network or recognition error occurred. */
         public void onError(string _value)
         {
-            int _error = int.Parse(_value);
+            int.TryParse(_value, out int _error);
             string _message = getErrorText(_error);
             Debug.Log(_message);
 

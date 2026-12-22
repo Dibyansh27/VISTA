@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using UnityEngine;
+using System.Text.RegularExpressions;
 
 namespace Vista.Runtime
 {
@@ -8,7 +8,7 @@ namespace Vista.Runtime
     ///
     /// NOTE: A trigger only actually plays if the Animator Controller on your
     /// avatar prefab has a matching parameter + state. Existing prefab already
-    /// has: Wave, Dance, Jump, Sit, IsTalking. Others are ready in code — add
+    /// has: Wave, Dance, Jump, IsTalking. Others are ready in code — add
     /// the matching Animator states in Unity to enable them.
     public static class AvatarActionRecognizer
     {
@@ -56,17 +56,31 @@ namespace Vista.Runtime
         public static Action Recognize(string input)
         {
             if (string.IsNullOrWhiteSpace(input)) return Action.None;
-            // Pad with spaces so word-boundary checks on short keywords like "sit " work.
-            string normalized = " " + input.ToLowerInvariant() + " ";
+            string normalized = " " + Regex.Replace(input.ToLowerInvariant(), @"[^\p{L}\p{N}]+", " ").Trim() + " ";
             foreach (var (keywords, action) in _map)
             {
                 foreach (string kw in keywords)
                 {
-                    if (normalized.Contains(kw))
+                    if (normalized.Contains(" " + kw.Trim() + " "))
                         return action;
                 }
             }
             return Action.None;
+        }
+
+        // Do not turn questions like "What is a wave?" into animation commands.
+        static readonly Regex Command = new(
+            @"^(?:(?:hey |hi )?vista )?(?:(?:can|could|would) you )?(?:please )?(?:do a |give me a )?" +
+            @"(wave|dance|boogie|groove|jump|hop|leap|hi|hello|hey there|goodbye|bye)" +
+            @"(?: for me| at me| to me| to us| there| vista)?(?: please)?$",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        public static bool TryCommand(string input, out Action action)
+        {
+            string words = Regex.Replace(input ?? "", @"[^\p{L}\p{N}]+", " ").Trim();
+            Match command = Command.Match(words);
+            action = command.Success ? Recognize(command.Groups[1].Value) : Action.None;
+            return action.IsValid;
         }
 
         /// Handy for populating a UI "try saying..." hint list.

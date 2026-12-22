@@ -18,7 +18,7 @@ public class DraggableAvatar : MonoBehaviour, IBeginDragHandler, IDragHandler, I
         _originalPosition = transform.position;
         _originalScale = transform.localScale;
 
-        _panelManager = FindObjectOfType<DropPanelManager>();
+        _panelManager = FindAnyObjectByType<DropPanelManager>();
 
         _canvasGroup = GetComponent<CanvasGroup>() ?? gameObject.AddComponent<CanvasGroup>();
 

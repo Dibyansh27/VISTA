@@ -47,7 +47,7 @@ public class DropMe : MonoBehaviour, IDropHandler, IPointerEnterHandler, IPointe
                 DraggableAvatar draggable = draggedObj.GetComponent<DraggableAvatar>();
                 if (draggable != null && draggable.avatarPrefab != null)
                 {
-                    PlaneAvatarSpawner spawner = FindObjectOfType<PlaneAvatarSpawner>();
+                    PlaneAvatarSpawner spawner = FindAnyObjectByType<PlaneAvatarSpawner>();
                     if (spawner != null)
                     {
                         spawner.ReplaceAvatar(draggable.avatarPrefab);

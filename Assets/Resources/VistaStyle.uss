@@ -1,0 +1,83 @@
+#safe, #overlay {
+    position: absolute;
+    left: 0; right: 0; top: 0; bottom: 0;
+    align-items: center;
+    color: rgb(242,249,255);
+    font-size: 16px;
+}
+#safe {
+    padding: 18px 15px;
+    -unity-font-definition: url("../MobileARTemplateAssets/UI/Fonts/Inter-Regular.ttf");
+}
+.row { flex-direction: row; align-items: center; }
+.spacer { flex-grow: 1; }
+#top { width: 100%; max-width: 1080px; }
+.brand, Button {
+    background-color: rgba(13,27,45,0.92);
+    border-radius: 22px;
+    height: 42px;
+    margin: 0;
+    padding: 0 15px;
+    border-width: 1px;
+    border-color: rgba(196,232,246,0.22);
+    color: rgb(240,249,255);
+    font-size: 14px;
+    -unity-font-style: bold;
+}
+Button { margin-left: 6px; }
+Button:hover { background-color: rgb(37,71,89); }
+Button:active { background-color: rgb(37,96,104); }
+Button:disabled { opacity: 0.6; }
+#dot { background-color: rgb(110,244,202); width: 9px; height: 9px; border-radius: 5px; }
+#wordmark { letter-spacing: 3px; font-size: 16px; margin-left: 7px; }
+#dock { width: 100%; max-width: 596px; }
+#card, #sheet, #composer, #guide {
+    background-color: rgba(10,22,39,0.95);
+    padding: 11px 17px 15px;
+    border-width: 1px;
+    border-color: rgba(176,224,239,0.24);
+    border-radius: 21px;
+}
+#guide { align-self: center; margin-bottom: 8px; padding: 9px 14px; font-size: 14px; white-space: normal; }
+#prompt {
+    flex-grow: 1;
+    flex-shrink: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: rgb(111,232,202);
+    font-size: 13px;
+    -unity-font-style: bold;
+}
+#close { background-color: rgba(0,0,0,0); height: 28px; padding: 0 4px; border-width: 0; font-size: 13px; color: rgb(175,198,214); }
+#scroll { max-height: 127px; }
+#reply { font-size: 17px; white-space: normal; margin-top: 3px; }
+#scroll .unity-scroller--vertical { width: 5px; margin-left: 6px; }
+#scroll .unity-scroller__low-button, #scroll .unity-scroller__high-button { display: none; }
+#scroll .unity-base-slider__tracker { background-color: rgb(35,58,75); border-width: 0; }
+#scroll .unity-base-slider__dragger { background-color: rgb(113,201,185); border-width: 0; border-radius: 3px; }
+#actions { margin: 10px 0; }
+.action { flex-grow: 1; flex-basis: 0; height: 40px; }
+#wave { margin-left: 0; }
+#composer { padding: 7px 7px 7px 14px; border-radius: 28px; }
+TextField { margin: 0; flex-grow: 1; flex-shrink: 1; flex-basis: 0; font-size: 16px; }
+TextField > .unity-text-field__input {
+    background-color: rgba(0,0,0,0);
+    border-width: 0;
+    color: white;
+    --unity-cursor-color: rgb(115,242,208);
+    --unity-selection-color: rgb(32,89,105);
+}
+.unity-base-text-field__input--placeholder { color: rgb(170,190,209); }
+.primary { background-color: rgb(114,240,203); color: rgb(8,38,44); border-width: 0; padding: 0 21px; }
+.primary:hover { background-color: rgb(148,255,221); }
+.primary:active { background-color: rgb(96,205,180); }
+#overlay { background-color: rgba(2,10,19,0.75); justify-content: center; display: none; }
+#sheet { width: 91%; max-width: 400px; padding: 22px; }
+#title { font-size: 24px; -unity-font-style: bold; margin-bottom: 12px; }
+#keyInfo, #help { white-space: normal; font-size: 15px; }
+#help { margin: 14px 0; color: rgb(193,210,228); }
+#key { background-color: rgb(30,50,69); padding: 10px; margin: 8px 0 0; border-radius: 9px; flex-basis: auto; }
+#sheet Button { flex-grow: 1; margin: 10px 0 0; }
+#sheet #forget { margin-left: 9px; }
+#safe.compact #top Button, #safe.compact .brand { padding: 0 10px; font-size: 13px; }
+#safe.compact #wordmark { font-size: 14px; letter-spacing: 1px; }

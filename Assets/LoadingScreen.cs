@@ -1,42 +1,32 @@
-using UnityEngine;
-using UnityEngine.UI;
-using UnityEngine.SceneManagement;
 using System.Collections;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 public class LoadingScreen : MonoBehaviour
 {
     public string sceneToLoad = "MainScene";
     public GameObject loadingImageGameObject;
-    [Tooltip("Optional fill-type Image to show progress.")]
     public Image progressBar;
-    [Tooltip("Minimum seconds to display the loading screen so it doesn't flash by.")]
-    public float minDisplaySeconds = 1.5f;
+    public float minDisplaySeconds = 0.8f;
 
-    void Start()
+    IEnumerator Start()
     {
-        if (loadingImageGameObject != null) loadingImageGameObject.SetActive(true);
-        StartCoroutine(LoadSceneAsync());
-    }
-
-    IEnumerator LoadSceneAsync()
-    {
-        float startTime = Time.time;
-        AsyncOperation op = SceneManager.LoadSceneAsync(sceneToLoad);
-        if (op == null) yield break;
-        op.allowSceneActivation = false;
-
-        while (op.progress < 0.9f)
+        if (loadingImageGameObject && loadingImageGameObject.TryGetComponent(out RawImage logo) && logo.texture)
         {
-            if (progressBar != null) progressBar.fillAmount = Mathf.Clamp01(op.progress / 0.9f);
+            var fit = logo.gameObject.AddComponent<AspectRatioFitter>();
+            fit.aspectRatio = (float)logo.texture.width / logo.texture.height;
+            fit.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+        }
+
+        float start = Time.realtimeSinceStartup;
+        var op = SceneManager.LoadSceneAsync(sceneToLoad);
+        op.allowSceneActivation = false;
+        while (op.progress < 0.9f || Time.realtimeSinceStartup - start < minDisplaySeconds)
+        {
+            if (progressBar) progressBar.fillAmount = Mathf.Clamp01(op.progress / 0.9f);
             yield return null;
         }
-        if (progressBar != null) progressBar.fillAmount = 1f;
-
-        // Honor the minimum display time so branding is readable.
-        float elapsed = Time.time - startTime;
-        if (elapsed < minDisplaySeconds)
-            yield return new WaitForSeconds(minDisplaySeconds - elapsed);
-
         op.allowSceneActivation = true;
     }
 }

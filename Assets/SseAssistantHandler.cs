@@ -1,62 +1,68 @@
 using System;
 using System.Text;
-using UnityEngine.Networking;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using UnityEngine.Networking;
 
 namespace Vista.Runtime
 {
-    /// Streaming download handler that parses OpenAI-style Server-Sent Events
-    /// (as served by Groq) and fires a delta callback on the main thread as
-    /// tokens arrive. Lets us show text and start TTS before the full reply lands.
-    public class SseAssistantHandler : DownloadHandlerScript
+    // Groq writes one JSON object per data line. A network read can split a
+    // UTF-8 code point or contain several events, with LF or CRLF separators.
+    public sealed class AssistantStream
     {
-        private readonly Action<string> _onDelta;
-        private readonly StringBuilder _pending = new();
-        private readonly byte[] _buffer = new byte[4096];
+        readonly Action<string> _onDelta;
+        readonly Decoder _decoder = Encoding.UTF8.GetDecoder();
+        readonly char[] _chars = new char[4097];
+        readonly StringBuilder _line = new();
+        public bool Finished { get; private set; }
+        public bool Failed { get; private set; }
 
-        public SseAssistantHandler(Action<string> onDelta) : base(new byte[4096])
+        public AssistantStream(Action<string> onDelta) => _onDelta = onDelta;
+
+        public void Feed(byte[] data, int length)
         {
-            _onDelta = onDelta;
-        }
-
-        protected override bool ReceiveData(byte[] data, int dataLength)
-        {
-            if (data == null || dataLength <= 0) return false;
-
-            _pending.Append(Encoding.UTF8.GetString(data, 0, dataLength));
-            string all = _pending.ToString();
-
-            // SSE frames end with \n\n. Consume complete frames, keep partial tail.
-            int lastEnd = 0;
-            int idx;
-            while ((idx = all.IndexOf("\n\n", lastEnd, StringComparison.Ordinal)) >= 0)
+            int count = _decoder.GetChars(data, 0, length, _chars, 0);
+            for (int i = 0; i < count && !Finished && !Failed; ++i)
             {
-                string frame = all.Substring(lastEnd, idx - lastEnd);
-                lastEnd = idx + 2;
-                HandleFrame(frame);
-            }
-            _pending.Remove(0, lastEnd);
-            return true;
-        }
-
-        private void HandleFrame(string frame)
-        {
-            foreach (string line in frame.Split('\n'))
-            {
-                string trimmed = line.Trim();
-                if (!trimmed.StartsWith("data:", StringComparison.Ordinal)) continue;
-                string payload = trimmed.Substring(5).Trim();
-                if (payload.Length == 0 || payload == "[DONE]") continue;
-
-                try
-                {
-                    var obj = JObject.Parse(payload);
-                    var delta = obj["choices"]?[0]?["delta"]?["content"]?.ToString();
-                    if (!string.IsNullOrEmpty(delta))
-                        _onDelta?.Invoke(delta);
-                }
-                catch { /* partial or non-JSON keepalive — ignore */ }
+                char ch = _chars[i];
+                if (ch == '\n' || ch == '\r') EndLine();
+                else if (_line.Length < 65536) _line.Append(ch);
+                else Failed = true;
             }
         }
+
+        public void EndLine()
+        {
+            if (_line.Length == 0) return;
+            string line = _line.ToString();
+            _line.Clear();
+            if (!line.StartsWith("data:", StringComparison.Ordinal)) return;
+            string payload = line.Substring(5).Trim();
+            if (payload.Length == 0) return;
+            if (payload == "[DONE]") { Finished = true; return; }
+
+            JObject item;
+            try { item = JObject.Parse(payload); }
+            catch (JsonException) { Failed = true; return; }
+            if (item["error"] is JObject) { Failed = true; return; }
+            if (item["choices"]?.First is not JObject choice) return;
+            if (choice["delta"] is JObject delta && delta["content"]?.Type == JTokenType.String)
+                _onDelta((string)delta["content"]);
+        }
+    }
+
+    public sealed class SseAssistantHandler : DownloadHandlerScript
+    {
+        public readonly AssistantStream Stream;
+        public SseAssistantHandler(Action<string> callback) : base(new byte[4096])
+            => Stream = new AssistantStream(callback);
+
+        protected override bool ReceiveData(byte[] data, int length)
+        {
+            if (data != null && length > 0) Stream.Feed(data, length);
+            return !Stream.Failed;
+        }
+
+        protected override void CompleteContent() => Stream.EndLine();
     }
 }

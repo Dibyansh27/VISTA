@@ -3,8 +3,8 @@
 # =============================================================================
 
 # --- Runtime secrets (NEVER commit) ---
-Assets/Resources/VistaConfig.txt
-Assets/Resources/VistaConfig.txt.meta
+VistaConfig.txt
+VistaConfig.txt.meta
 Assets/Resources/vista_config.json
 Assets/Resources/vista_config.json.meta
 **/secrets.json

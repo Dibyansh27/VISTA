@@ -32,6 +32,7 @@ namespace TextSpeech
 
         public Action onStartCallBack;
         public Action onDoneCallback;
+        public Action onErrorCallback;
         public Action<string> onSpeakRangeCallback;
 
         [Range(0.5f, 2)]
@@ -47,7 +48,7 @@ namespace TextSpeech
 #elif UNITY_IPHONE
         _TAG_SettingSpeak(language, pitch, rate / 2);
 #elif UNITY_ANDROID
-        AndroidJavaClass javaUnityClass = new AndroidJavaClass("com.starseed.speechtotext.Bridge");
+        using var javaUnityClass = new AndroidJavaClass("com.starseed.speechtotext.Bridge");
         javaUnityClass.CallStatic("SettingTextToSpeed", language, pitch, rate);
 #endif
         }
@@ -57,7 +58,7 @@ namespace TextSpeech
 #elif UNITY_IPHONE
         _TAG_StartSpeak(_message);
 #elif UNITY_ANDROID
-        AndroidJavaClass javaUnityClass = new AndroidJavaClass("com.starseed.speechtotext.Bridge");
+        using var javaUnityClass = new AndroidJavaClass("com.starseed.speechtotext.Bridge");
         javaUnityClass.CallStatic("OpenTextToSpeed", _message);
 #endif
         }
@@ -67,7 +68,7 @@ namespace TextSpeech
 #elif UNITY_IPHONE
         _TAG_StopSpeak();
 #elif UNITY_ANDROID
-        AndroidJavaClass javaUnityClass = new AndroidJavaClass("com.starseed.speechtotext.Bridge");
+        using var javaUnityClass = new AndroidJavaClass("com.starseed.speechtotext.Bridge");
         javaUnityClass.CallStatic("StopTextToSpeed");
 #endif
         }
@@ -91,6 +92,7 @@ namespace TextSpeech
         }
         public void onError(string _message)
         {
+            onErrorCallback?.Invoke();
         }
         public void onMessage(string _message)
         {

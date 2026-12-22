@@ -1,125 +1,85 @@
-# VISTA — AR AI Avatar
+# VISTA
 
-An AR app that drops an animated AI-driven avatar into your real-world camera
-view. Ask it questions by voice or text, get spoken + on-screen answers, and
-tell it to dance, wave, flip, spin, and more — the avatar responds physically.
+VISTA puts a 3D character on a table or floor through your Android camera. Ask a question, hear the answer, or tell the character to dance. On a computer, **Studio** gives you the same characters and text chat without a camera.
 
-Built in Unity with AR Foundation. LLM backend: Groq (Llama 3.1 8B by default).
+<p align="center">
+  <img src="docs/media/studio.jpg" width="29%" alt="VISTA Studio ready for a question">
+  <img src="docs/media/moves.gif" width="29%" alt="The three characters waving, dancing and jumping">
+  <img src="docs/media/chat.jpg" width="29%" alt="A live answer from Groq in VISTA">
+</p>
 
----
+<p align="center">
+  <a href="docs/media/chat.mp4">Watch the chat demo</a> ·
+  <a href="docs/media/moves.mp4">Watch all three characters</a>
+</p>
 
-## Setup
+These silent clips show Unity Studio in portrait mode. The chat demo uses a real Groq response. Camera placement and speech are Android features.
 
-### 1. API key
+## Try it on your computer
 
-The app is gated on a free Groq key.
+1. Install **Unity Hub** and the **Unity 6000.2.2f1** editor. You can find that version in the [Unity download archive](https://unity.com/releases/editor/archive).
+2. Download the project with **Code → Download ZIP** and unzip it, or run `git clone https://github.com/Dibyansh27/VISTA.git`.
+3. In Unity Hub, choose **Add → Add project from disk**. Select the folder that contains `Assets`, `Packages` and `ProjectSettings`. The first import takes time because Unity prepares the models, textures and animations.
+4. In the Project window, open **Assets → Scenes → LoadingScene**. Press **Play**. You should see one character with controls below it.
+5. Click **Wave**, **Dance** or **Jump**. Choose **Switch avatar** to cycle through all three characters. These controls work without a key.
 
-1. Grab a key at https://console.groq.com/keys
-2. Copy `Assets/Resources/VistaConfig.example.txt` → `Assets/Resources/VistaConfig.txt`
-3. Paste your key into the `GROQ_API_KEY=` line
+## Ask a question
 
-`VistaConfig.txt` is gitignored — it will never be committed. If the file is
-missing at runtime, the app still runs but chat is disabled (warning in the
-Unity console).
+1. Sign in to [Groq Console](https://console.groq.com/keys) and create a personal API key. Groq offers a [free tier with usage limits](https://console.groq.com/docs/rate-limits).
+2. In VISTA, open **Settings**, paste the key, then choose **Use key**. The app keeps it in memory until you quit or choose **Forget key**.
+3. Type *Why does the sky turn orange at sunset?* and press **Send** or **Enter**. Then try *What color did I ask about?* VISTA remembers the last four question-and-answer pairs. **Settings → Clear conversation** resets them.
 
-### 2. Build
+VISTA sends your text or the transcript of your question and recent conversation to Groq. The camera feed stays on your device. Android handles speech recognition and reading answers aloud. Those services may use the internet.
 
-- Unity 2022.3 LTS or newer
-- Open the project, load `Assets/Scenes/MainScene.unity`
-- Build target: Android (ARCore) or iOS (ARKit)
-- On Android, mic + camera permissions are declared by the SpeechToText plugin
+### Keep your key for Unity Editor sessions
 
-### 3. Add optional animation states in the Animator
+You can skip this step if you prefer to paste the key when you open the app.
 
-The default prefab ships with `Wave`, `Dance`, `Jump`, `Sit`, and `IsTalking`.
-The code recognizer supports many more — add matching **Trigger parameters**
-+ states in your Animator Controller to enable them:
+1. Copy [VistaConfig.example.txt](VistaConfig.example.txt) to `UserSettings/VistaConfig.txt` inside the project. Create the `UserSettings` folder if necessary.
+2. Paste your key after `GROQ_API_KEY=`, save, then restart Play mode. Keep the default model, [openai/gpt-oss-20b](https://console.groq.com/docs/model/openai/gpt-oss-20b).
+3. Keep this file private. Git ignores `UserSettings`. An environment variable named `GROQ_API_KEY` takes priority in the Editor and desktop player.
 
-```
-Backflip, Frontflip, Cartwheel, Roll, Spin, Flip,
-Clap, Cheer, Bow, Laugh, Cry, Angry, Sleep,
-Punch, Kick, Nod, Shake, ThumbsUp, Point, Salute, Stand
-```
+**Upgrading from the old version?** Move `Assets/Resources/VistaConfig.txt` to `UserSettings/VistaConfig.txt` and change the model to `openai/gpt-oss-20b`. Groq [retired the previous Llama model](https://console.groq.com/docs/deprecations). Unity packages files under `Resources` into builds. If you shared an old build containing a key, revoke that key and replace it.
 
-If a trigger is not present in the Animator, the app logs a warning and does
-nothing (no crash) — safe to leave any of them out.
+## Run it on Android
 
----
+1. In Unity Hub, open **Installs**, select the editor's menu, and choose **Add modules**. Install **Android Build Support**, including **Android SDK & NDK Tools** and **OpenJDK**.
+2. Open **File → Build Profiles** in Unity. Select Android, create a profile if prompted and choose **Switch Platform**. In the scene list, keep **LoadingScene** first and **MainScene** second. Both should be checked.
+3. Enable USB debugging on your phone, connect it by USB and accept the phone's debugging prompt. Choose your device in Unity and select **Build And Run**.
+4. Grant camera permission for AR. Aim at a well-lit, textured table or floor and move the phone slowly. The character appears when the center of the screen finds a flat surface. Use **Studio** if you prefer a fixed background.
+5. Add your own key under **Settings** for AI chat. The Editor key stays on your computer. Tap **Mic** and allow microphone access to speak a question, or type it.
 
-## Key files
+For camera placement, use a [supported ARCore device](https://developers.google.com/ar/devices) with Google Play Services for AR. The Android build targets Android 7.0 or newer. This repository includes the Android speech plugin. It does not include a complete iOS speech implementation.
 
-| File | Responsibility |
+| To do this | Use this control |
 | --- | --- |
-| `Assets/VistaConfig.cs` | Runtime config loader (reads `Resources/VistaConfig.txt`) |
-| `Assets/ChatBotManager.cs` | LLM streaming, conversation memory, cancellation |
-| `Assets/SseAssistantHandler.cs` | Server-sent-event parser for Groq streaming |
-| `Assets/VoiceManager.cs` | STT input + queued sentence-by-sentence TTS |
-| `Assets/AvatarActionRecognizer.cs` | Central keyword → animation trigger table |
-| `Assets/AvatarAnimationController.cs` | Plays animations, safe against missing triggers |
-| `Assets/PlaneAvatarSpawner.cs` | AR plane detection, smooth touch drag/scale/rotate |
+| Move the character in AR | Double-tap the character, drag on a detected surface, then double-tap again to lock it |
+| Resize or turn in AR | Pinch or twist with two fingers |
+| Show or hide a reply | Tap **Hide** or **Reply**, or use three fingers in AR |
+| Stop an answer | Tap **Stop** with the input empty, or send a new question |
+| Mute spoken replies on Android | Open **Settings → Spoken answers** |
+| Try a voice or text command | Say or type *Wave*, *Please jump* or *Can you dance for me?* |
 
----
+## If something goes wrong
 
-## What's new vs. the original
-
-**Security**
-- Removed hardcoded Groq API key from source. Key now lives in a gitignored
-  runtime config file.
-
-**Response speed / feel**
-- Streaming LLM responses via SSE — text appears as it's generated instead of
-  after a full-response wait.
-- Sentence-boundary TTS chunking — the avatar starts speaking the first
-  sentence while the model is still generating the last one.
-- Switched default model to `llama-3.1-8b-instant` (faster than the previous
-  `llama3-8b-8192`).
-- Trigger avatar animation the instant the assistant *mentions* an action word,
-  not after the full reply completes.
-
-**Conversation quality**
-- Multi-turn memory (last 4 turns kept by default; tune in the inspector).
-- Custom system prompt that tells the model it's an AR avatar and to keep
-  replies short + speech-friendly.
-- Input `Enter` key submits (not just the Send button).
-
-**Command vocabulary**
-- Unified recognizer used by both text and voice paths.
-- Fixed a case-sensitivity bug where "Hello" would never match after lowering.
-- 25+ recognized actions with synonyms (dance/groove/boogie, wave/hi/hello,
-  backflip/back flip, roll/barrel roll, etc.).
-
-**AR interaction**
-- Smoothed avatar movement (lerp) so drag doesn't feel snappy.
-- Two-finger rotate no longer fights the auto-face-camera behavior.
-- Cached `Camera.main` / `FindObjectOfType` — no per-frame allocations.
-- Clamped scale (0.1x → 3x) so pinch can't shrink the avatar to invisibility
-  or blow it up out of frame.
-
-**Robustness**
-- Cancellation: sending a new message aborts the in-flight LLM request and
-  stops the current TTS so responses don't overlap.
-- TTS queue: streamed chunks play in order instead of interrupting each other.
-- Graceful degradation when the API key is missing.
-
----
-
-## Voice / touch gestures
-
-| Gesture | Effect |
+| What you see | What to check |
 | --- | --- |
-| Mic button | Push-to-talk (toggle) |
-| Stop button | Cancels current TTS |
-| Double-tap avatar | Toggle move mode |
-| Two-finger drag | Pinch scale + rotate |
-| Three-finger tap | Toggle response panel |
-| Triple-tap background | Hide response panel |
+| No character on the phone | Check camera permission, lighting and ARCore support. Try **Studio**. |
+| Chat asks for a key | Add it in **Settings** on the device running the app. Local moves still work. |
+| Groq rejects the key | Check the key and model permissions in Groq Console. A rate-limit message means you need to wait before retrying. |
+| No microphone in the Editor | Use text in Studio. Test the mic and text-to-speech engine on Android. |
+| Build stops at the config check | Move private configuration out of `Assets/Resources`. Never put a shared developer key inside an APK. |
 
----
+## For contributors
 
-## Notes for contributors
+Use **VISTA → Check chat and avatars** in Unity to check the two scenes, character prefabs, command recognition and streaming parser without an API call. To build from a terminal, run the Unity editor executable with `-batchmode -quit -projectPath "<project folder>" -buildTarget Android -executeMethod VistaBuild.Android`. The APK goes to `Builds/VISTA.apk`.
 
-- Never commit `Assets/Resources/VistaConfig.txt`. If you accidentally do,
-  rotate the key immediately at console.groq.com/keys and force-purge history.
-- Public MonoBehaviour class names (`ChatbotManager`, `VoiceManager`, etc.)
-  are load-bearing for scene wiring — renaming them will unlink components in
-  `MainScene.unity`.
+| Part | Start here |
+| --- | --- |
+| Text chat and conversation history | [ChatbotManager.cs](Assets/ChatbotManager.cs) |
+| API configuration and streaming | [VistaConfig.cs](Assets/VistaConfig.cs) and [SseAssistantHandler.cs](Assets/SseAssistantHandler.cs) |
+| Android speech | [VoiceManager.cs](Assets/VoiceManager.cs) |
+| Placement, Studio and avatar switching | [PlaneAvatarSpawner.cs](Assets/PlaneAvatarSpawner.cs) |
+| Controls and styling | [VistaView.cs](Assets/VistaView.cs), [Vista.uxml](Assets/Resources/Vista.uxml) and [VistaStyle.uss](Assets/Resources/VistaStyle.uss) |
+
+For a public app that uses one shared Groq account, keep its key on an authenticated server and route requests through that server. This project uses a personal key supplied by each user.
