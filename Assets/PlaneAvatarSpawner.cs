@@ -3,6 +3,7 @@ using UnityEngine;
 using UnityEngine.InputSystem.EnhancedTouch;
 using UnityEngine.XR.ARFoundation;
 using UnityEngine.XR.ARSubsystems;
+using Vista.Runtime;
 using FingerTouch = UnityEngine.InputSystem.EnhancedTouch.Touch;
 using Phase = UnityEngine.InputSystem.TouchPhase;
 
@@ -23,6 +24,9 @@ public class PlaneAvatarSpawner : MonoBehaviour
     public event System.Action HideReply;
 
     Camera _camera;
+    ARCameraManager _arCamera;
+    readonly CameraFrameMonitor _frames = new();
+    float _noticeUntil;
     ARSession _session;
     readonly GameObject[] _characters = new GameObject[3];
     static readonly string[] CharacterPaths = { null, "Characters/character (4)", "Characters/Uncle Jon" };
@@ -35,13 +39,16 @@ public class PlaneAvatarSpawner : MonoBehaviour
     bool _blocked, _multiTouch;
     Material _backdrop;
     int _width, _height;
-    public string Guidance => Studio ? "" : Avatar == null
+    public string Guidance => Studio
+        ? (Time.unscaledTime < _noticeUntil ? "Camera unavailable. Studio is ready. Tap AR to retry." : "")
+        : Avatar == null
         ? "Slowly scan a flat surface, or tap Studio."
         : Moving ? "Drag to move. Double-tap to lock." : "";
 
     void Awake()
     {
         _camera = GetComponentInChildren<Camera>();
+        _arCamera = GetComponentInChildren<ARCameraManager>();
         _session = FindAnyObjectByType<ARSession>(FindObjectsInactive.Include);
         _selected = defaultAvatarPrefab;
         _characters[0] = defaultAvatarPrefab;
@@ -49,7 +56,8 @@ public class PlaneAvatarSpawner : MonoBehaviour
         OpenStudio();
 #else
         _session.gameObject.SetActive(true);
-        GetComponentInChildren<ARCameraManager>().enabled = true;
+        _arCamera.frameReceived += OnCameraFrame;
+        _arCamera.enabled = true;
         GetComponentInChildren<ARCameraBackground>().enabled = true;
         GetComponent<ARPlaneManager>().enabled = true;
         raycastManager.enabled = true;
@@ -58,11 +66,18 @@ public class PlaneAvatarSpawner : MonoBehaviour
 
     void OnEnable() => EnhancedTouchSupport.Enable();
     void OnDisable() => EnhancedTouchSupport.Disable();
+    void OnCameraFrame(ARCameraFrameEventArgs frame) => _frames.Received(frame.timestampNs);
+
+    void OnApplicationPause(bool paused)
+    {
+        _frames.Reset();
+    }
 
     public void OpenStudio()
     {
         if (Studio) return;
         Studio = true;
+        if (_arCamera) _arCamera.frameReceived -= OnCameraFrame;
         if (_session) _session.gameObject.SetActive(false);
         foreach (var component in GetComponentsInChildren<MonoBehaviour>(true))
         {
@@ -100,6 +115,7 @@ public class PlaneAvatarSpawner : MonoBehaviour
 
     void OnDestroy()
     {
+        if (_arCamera) _arCamera.frameReceived -= OnCameraFrame;
         if (_backdrop) Destroy(_backdrop);
     }
 
@@ -161,6 +177,16 @@ public class PlaneAvatarSpawner : MonoBehaviour
         }
         if (ARSession.state == ARSessionState.Unsupported)
         {
+            OpenStudio();
+            return;
+        }
+        // A live but untextured surface can take arbitrarily long to track.
+        // Only time out on missing frames, never on a missing plane.
+        bool expectingFrames = Application.isFocused && ARSession.state >= ARSessionState.Ready;
+        if (_frames.TimedOut(expectingFrames, Time.unscaledDeltaTime))
+        {
+            Debug.LogWarning("VISTA received no new camera frames. Switching to Studio.");
+            _noticeUntil = Time.unscaledTime + 10;
             OpenStudio();
             return;
         }

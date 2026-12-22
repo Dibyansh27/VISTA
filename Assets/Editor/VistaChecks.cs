@@ -36,6 +36,24 @@ public static class VistaChecks
         Check(error.Failed && !error.Finished, "Stream error");
         Check(ChatbotManager.ErrorMessage(401) != ChatbotManager.ErrorMessage(429), "API error handling");
 
+        var camera = new CameraFrameMonitor();
+        Check(!camera.TimedOut(false, 60), "AR service setup should not time out");
+        for (int i = 1; i <= 30; i++)
+        {
+            camera.Received(i);
+            Check(!camera.TimedOut(true, 1), "A live camera should allow a long plane scan");
+        }
+        camera.Reset();
+        camera.Received(0);
+        Check(!camera.TimedOut(true, 6), "Camera fallback was too early");
+        camera.Received(30);
+        Check(camera.TimedOut(true, 6), "Frozen frame did not trigger Studio");
+        camera.Received(31);
+        Check(!camera.TimedOut(true, 6), "A new frame should restart the timeout");
+        Check(!camera.TimedOut(false, 60) && !camera.TimedOut(true, 7), "Paused while waiting for the camera");
+        camera.Reset();
+        Check(camera.TimedOut(true, CameraFrameMonitor.TimeoutSeconds), "Camera never started");
+
         foreach (var path in new[] { "Assets/Avatar.prefab", "Assets/Resources/Characters/character (4).prefab",
                                      "Assets/Resources/Characters/Uncle Jon.prefab" })
         {

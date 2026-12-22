@@ -49,6 +49,8 @@ You can skip this step if you prefer to paste the key when you open the app.
 4. Grant camera permission for AR. Aim at a well-lit, textured table or floor and move the phone slowly. The character appears when the center of the screen finds a flat surface. Use **Studio** if you prefer a fixed background.
 5. Add your own key under **Settings** for AI chat. The Editor key stays on your computer. Tap **Mic** and allow microphone access to speak a question, or type it.
 
+**If the camera stays black**, tap **Studio**. VISTA also switches to Studio automatically after 12 seconds without a fresh camera frame once AR is ready. You can still use the characters, moves, chat and voice. Tap **AR** to try the camera again. A live preview can take longer to find a surface, so keep scanning if you can see the room.
+
 For camera placement, use a [supported ARCore device](https://developers.google.com/ar/devices) with Google Play Services for AR. The Android build targets Android 7.0 or newer. This repository includes the Android speech plugin. It does not include a complete iOS speech implementation.
 
 | To do this | Use this control |
@@ -65,6 +67,7 @@ For camera placement, use a [supported ARCore device](https://developers.google.
 | What you see | What to check |
 | --- | --- |
 | No character on the phone | Check camera permission, lighting and ARCore support. Try **Studio**. |
+| Black or frozen camera | Close VISTA and check the main rear camera in the phone's Camera app. If that preview fails too, use Studio until the phone's camera works again. |
 | Chat asks for a key | Add it in **Settings** on the device running the app. Local moves still work. |
 | Groq rejects the key | Check the key and model permissions in Groq Console. A rate-limit message means you need to wait before retrying. |
 | No microphone in the Editor | Use text in Studio. Test the mic and text-to-speech engine on Android. |
